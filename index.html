@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebRTC Test Phone</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 400px;
+            margin: 40px auto;
+            padding: 20px;
+            background: #1a1a2e;
+            color: #eee;
+        }
+        h1 {
+            text-align: center;
+            color: #00d9ff;
+            margin-bottom: 30px;
+        }
+        .section {
+            background: #16213e;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+        .section h2 {
+            margin-top: 0;
+            font-size: 14px;
+            color: #888;
+            text-transform: uppercase;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            color: #aaa;
+            font-size: 12px;
+        }
+        input[type="text"], input[type="password"] {
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 15px;
+            border: 1px solid #333;
+            border-radius: 5px;
+            background: #0f0f23;
+            color: #fff;
+            font-size: 16px;
+        }
+        input:focus {
+            outline: none;
+            border-color: #00d9ff;
+        }
+        button {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+            transition: all 0.2s;
+        }
+        .btn-primary {
+            background: #00d9ff;
+            color: #000;
+        }
+        .btn-primary:hover {
+            background: #00b8d9;
+        }
+        .btn-primary:disabled {
+            background: #444;
+            color: #888;
+            cursor: not-allowed;
+        }
+        .btn-danger {
+            background: #ff4757;
+            color: #fff;
+        }
+        .btn-danger:hover {
+            background: #ff3344;
+        }
+        .btn-success {
+            background: #2ed573;
+            color: #000;
+        }
+        .btn-success:hover {
+            background: #26c965;
+        }
+        .btn-group {
+            display: flex;
+            gap: 10px;
+        }
+        .btn-group button {
+            flex: 1;
+        }
+        #status {
+            padding: 10px;
+            border-radius: 5px;
+            text-align: center;
+            margin-bottom: 15px;
+            font-weight: bold;
+        }
+        .status-disconnected { background: #333; color: #888; }
+        .status-connecting { background: #f39c12; color: #000; }
+        .status-registered { background: #2ed573; color: #000; }
+        .status-ringing { background: #9b59b6; color: #fff; }
+        .status-incall { background: #3498db; color: #fff; }
+        .status-error { background: #ff4757; color: #fff; }
+
+        .dialpad {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin: 15px 0;
+        }
+        .dialpad button {
+            padding: 20px;
+            font-size: 24px;
+            background: #0f0f23;
+            color: #fff;
+            border: 1px solid #333;
+        }
+        .dialpad button:hover {
+            background: #1a1a3e;
+            border-color: #00d9ff;
+        }
+        #dialInput {
+            font-size: 24px;
+            text-align: center;
+            letter-spacing: 2px;
+        }
+        .call-info {
+            text-align: center;
+            padding: 15px;
+            background: #0f0f23;
+            border-radius: 5px;
+            margin-bottom: 15px;
+        }
+        .call-info .remote {
+            font-size: 24px;
+            color: #00d9ff;
+        }
+        .call-info .duration {
+            font-size: 14px;
+            color: #888;
+            margin-top: 5px;
+        }
+        .hidden {
+            display: none !important;
+        }
+        .incoming-call {
+            animation: pulse 1s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        audio {
+            display: none;
+        }
+        .log {
+            background: #0f0f23;
+            padding: 10px;
+            border-radius: 5px;
+            font-family: monospace;
+            font-size: 11px;
+            max-height: 100px;
+            overflow-y: auto;
+            margin-top: 10px;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+    <h1>WebRTC Test Phone</h1>
+
+    <!-- Registration Section -->
+    <div class="section" id="registrationSection">
+        <h2>Registration</h2>
+        <div id="status" class="status-disconnected">Disconnected</div>
+
+        <label for="serverInput">FreePBX Server (WSS)</label>
+        <input type="text" id="serverInput" value="wss://10.0.0.82:8089/ws" placeholder="wss://ip:port/ws">
+
+        <label for="extensionInput">Extension</label>
+        <input type="text" id="extensionInput" placeholder="2001">
+
+        <label for="passwordInput">Password</label>
+        <input type="password" id="passwordInput" placeholder="webrtc2001pass">
+
+        <div class="btn-group">
+            <button id="registerBtn" class="btn-primary">Register</button>
+            <button id="unregisterBtn" class="btn-danger hidden">Unregister</button>
+        </div>
+
+        <div id="logBox" class="log"></div>
+    </div>
+
+    <!-- Dialer Section -->
+    <div class="section hidden" id="dialerSection">
+        <h2>Dial</h2>
+        <input type="text" id="dialInput" placeholder="Enter number">
+
+        <div class="dialpad">
+            <button onclick="dialpadPress('1')">1</button>
+            <button onclick="dialpadPress('2')">2</button>
+            <button onclick="dialpadPress('3')">3</button>
+            <button onclick="dialpadPress('4')">4</button>
+            <button onclick="dialpadPress('5')">5</button>
+            <button onclick="dialpadPress('6')">6</button>
+            <button onclick="dialpadPress('7')">7</button>
+            <button onclick="dialpadPress('8')">8</button>
+            <button onclick="dialpadPress('9')">9</button>
+            <button onclick="dialpadPress('*')">*</button>
+            <button onclick="dialpadPress('0')">0</button>
+            <button onclick="dialpadPress('#')">#</button>
+        </div>
+
+        <button id="callBtn" class="btn-success" style="width: 100%;">Call</button>
+    </div>
+
+    <!-- Active Call Section -->
+    <div class="section hidden" id="callSection">
+        <h2>Active Call</h2>
+        <div class="call-info">
+            <div class="remote" id="remoteParty">--</div>
+            <div class="duration" id="callDuration">00:00</div>
+        </div>
+        <button id="hangupBtn" class="btn-danger" style="width: 100%;">Hang Up</button>
+    </div>
+
+    <!-- Incoming Call Section -->
+    <div class="section hidden" id="incomingSection">
+        <h2>Incoming Call</h2>
+        <div class="call-info incoming-call">
+            <div class="remote" id="incomingCaller">--</div>
+            <div>Incoming call...</div>
+        </div>
+        <div class="btn-group">
+            <button id="answerBtn" class="btn-success">Answer</button>
+            <button id="rejectBtn" class="btn-danger">Reject</button>
+        </div>
+    </div>
+
+    <!-- Audio elements -->
+    <audio id="remoteAudio" autoplay></audio>
+
+    <!-- SIP.js Library (local copy, v0.15.11) -->
+    <script src="sip.min.js"></script>
+
+    <script>
+        // State
+        let userAgent = null;
+        let currentSession = null;
+        let callTimer = null;
+        let callStartTime = null;
+
+        // DOM Elements
+        const statusEl = document.getElementById('status');
+        const serverInput = document.getElementById('serverInput');
+        const extensionInput = document.getElementById('extensionInput');
+        const passwordInput = document.getElementById('passwordInput');
+        const registerBtn = document.getElementById('registerBtn');
+        const unregisterBtn = document.getElementById('unregisterBtn');
+        const dialerSection = document.getElementById('dialerSection');
+        const dialInput = document.getElementById('dialInput');
+        const callBtn = document.getElementById('callBtn');
+        const callSection = document.getElementById('callSection');
+        const remotePartyEl = document.getElementById('remoteParty');
+        const callDurationEl = document.getElementById('callDuration');
+        const hangupBtn = document.getElementById('hangupBtn');
+        const incomingSection = document.getElementById('incomingSection');
+        const incomingCallerEl = document.getElementById('incomingCaller');
+        const answerBtn = document.getElementById('answerBtn');
+        const rejectBtn = document.getElementById('rejectBtn');
+        const remoteAudio = document.getElementById('remoteAudio');
+        const logBox = document.getElementById('logBox');
+
+        // Logging
+        function log(msg) {
+            console.log(msg);
+            const time = new Date().toLocaleTimeString();
+            logBox.innerHTML += `${time}: ${msg}<br>`;
+            logBox.scrollTop = logBox.scrollHeight;
+        }
+
+        // Status updates
+        function setStatus(text, className) {
+            statusEl.textContent = text;
+            statusEl.className = className;
+        }
+
+        // Dialpad
+        function dialpadPress(digit) {
+            dialInput.value += digit;
+            if (currentSession) {
+                currentSession.dtmf(digit);
+            }
+        }
+
+        // Format duration
+        function formatDuration(seconds) {
+            const mins = Math.floor(seconds / 60).toString().padStart(2, '0');
+            const secs = (seconds % 60).toString().padStart(2, '0');
+            return `${mins}:${secs}`;
+        }
+
+        // Start call timer
+        function startCallTimer() {
+            callStartTime = Date.now();
+            callTimer = setInterval(() => {
+                const elapsed = Math.floor((Date.now() - callStartTime) / 1000);
+                callDurationEl.textContent = formatDuration(elapsed);
+            }, 1000);
+        }
+
+        // Stop call timer
+        function stopCallTimer() {
+            if (callTimer) {
+                clearInterval(callTimer);
+                callTimer = null;
+            }
+        }
+
+        // Setup session event handlers
+        function setupSession(session) {
+            currentSession = session;
+
+            session.on('progress', function() {
+                log('Call in progress (ringing)');
+                setStatus('Ringing...', 'status-ringing');
+            });
+
+            session.on('accepted', function() {
+                log('Call accepted');
+                setStatus('In Call', 'status-incall');
+                dialerSection.classList.add('hidden');
+                incomingSection.classList.add('hidden');
+                callSection.classList.remove('hidden');
+                startCallTimer();
+            });
+
+            session.on('terminated', function() {
+                log('Call ended');
+                setStatus('Registered', 'status-registered');
+                stopCallTimer();
+                callSection.classList.add('hidden');
+                incomingSection.classList.add('hidden');
+                dialerSection.classList.remove('hidden');
+                currentSession = null;
+            });
+
+            session.on('failed', function(response, cause) {
+                log('Call failed: ' + cause);
+                setStatus('Registered', 'status-registered');
+                callSection.classList.add('hidden');
+                incomingSection.classList.add('hidden');
+                dialerSection.classList.remove('hidden');
+                currentSession = null;
+            });
+
+            // Handle remote audio stream
+            session.on('trackAdded', function() {
+                const pc = session.sessionDescriptionHandler.peerConnection;
+                const remoteStream = new MediaStream();
+                pc.getReceivers().forEach(function(receiver) {
+                    if (receiver.track) {
+                        remoteStream.addTrack(receiver.track);
+                    }
+                });
+                remoteAudio.srcObject = remoteStream;
+                remoteAudio.play().catch(e => log('Audio play error: ' + e));
+            });
+        }
+
+        // Register
+        registerBtn.addEventListener('click', function() {
+            const server = serverInput.value.trim();
+            const extension = extensionInput.value.trim();
+            const password = passwordInput.value.trim();
+
+            if (!server || !extension || !password) {
+                alert('Please fill in all fields');
+                return;
+            }
+
+            setStatus('Connecting...', 'status-connecting');
+            registerBtn.disabled = true;
+            log('Connecting to ' + server);
+
+            try {
+                const serverUrl = new URL(server);
+                const domain = serverUrl.hostname;
+
+                const config = {
+                    uri: extension + '@' + domain,
+                    transportOptions: {
+                        wsServers: [server],
+                        traceSip: true
+                    },
+                    authorizationUser: extension,
+                    password: password,
+                    register: true,
+                    sessionDescriptionHandlerFactoryOptions: {
+                        constraints: {
+                            audio: true,
+                            video: false
+                        },
+                        peerConnectionOptions: {
+                            iceCheckingTimeout: 5000,
+                            rtcConfiguration: {
+                                iceServers: [
+                                    { urls: 'stun:stun.l.google.com:19302' }
+                                ]
+                            }
+                        }
+                    }
+                };
+
+                userAgent = new SIP.UA(config);
+
+                userAgent.on('registered', function() {
+                    log('Registered successfully');
+                    setStatus('Registered', 'status-registered');
+                    registerBtn.classList.add('hidden');
+                    unregisterBtn.classList.remove('hidden');
+                    dialerSection.classList.remove('hidden');
+                });
+
+                userAgent.on('unregistered', function() {
+                    log('Unregistered');
+                    setStatus('Disconnected', 'status-disconnected');
+                    registerBtn.classList.remove('hidden');
+                    registerBtn.disabled = false;
+                    unregisterBtn.classList.add('hidden');
+                    dialerSection.classList.add('hidden');
+                });
+
+                userAgent.on('registrationFailed', function(cause) {
+                    log('Registration failed: ' + cause);
+                    setStatus('Registration Failed', 'status-error');
+                    registerBtn.disabled = false;
+                });
+
+                userAgent.on('transportError', function() {
+                    log('Transport error - connection failed');
+                    setStatus('Connection Error', 'status-error');
+                    registerBtn.disabled = false;
+                });
+
+                userAgent.on('invite', function(session) {
+                    log('Incoming call from: ' + session.remoteIdentity.uri.user);
+
+                    const caller = session.remoteIdentity.uri.user || 'Unknown';
+                    incomingCallerEl.textContent = caller;
+                    remotePartyEl.textContent = caller;
+
+                    setStatus('Incoming Call', 'status-ringing');
+                    dialerSection.classList.add('hidden');
+                    incomingSection.classList.remove('hidden');
+
+                    setupSession(session);
+                });
+
+                userAgent.start();
+
+            } catch (error) {
+                log('Error: ' + error.message);
+                setStatus('Error: ' + error.message, 'status-error');
+                registerBtn.disabled = false;
+            }
+        });
+
+        // Unregister
+        unregisterBtn.addEventListener('click', function() {
+            if (userAgent) {
+                userAgent.stop();
+                userAgent = null;
+            }
+        });
+
+        // Make call
+        callBtn.addEventListener('click', function() {
+            const target = dialInput.value.trim();
+            if (!target) {
+                alert('Please enter a number to call');
+                return;
+            }
+
+            if (!userAgent) {
+                alert('Not registered');
+                return;
+            }
+
+            log('Calling ' + target);
+            remotePartyEl.textContent = target;
+
+            const session = userAgent.invite('sip:' + target + '@' + new URL(serverInput.value).hostname, {
+                sessionDescriptionHandlerOptions: {
+                    constraints: {
+                        audio: true,
+                        video: false
+                    }
+                }
+            });
+
+            setupSession(session);
+        });
+
+        // Hang up
+        hangupBtn.addEventListener('click', function() {
+            if (currentSession) {
+                currentSession.terminate();
+            }
+        });
+
+        // Answer incoming call
+        answerBtn.addEventListener('click', function() {
+            if (currentSession) {
+                currentSession.accept({
+                    sessionDescriptionHandlerOptions: {
+                        constraints: {
+                            audio: true,
+                            video: false
+                        }
+                    }
+                });
+            }
+        });
+
+        // Reject incoming call
+        rejectBtn.addEventListener('click', function() {
+            if (currentSession) {
+                currentSession.reject();
+            }
+        });
+
+        // Allow Enter key to call
+        dialInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                callBtn.click();
+            }
+        });
+
+        // Check URL params for auto-fill
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.has('ext')) {
+            extensionInput.value = urlParams.get('ext');
+        }
+        if (urlParams.has('server')) {
+            serverInput.value = urlParams.get('server');
+        }
+
+        // Check SIP.js loaded
+        if (typeof SIP === 'undefined') {
+            log('ERROR: SIP.js library not loaded!');
+            setStatus('SIP.js not loaded', 'status-error');
+        } else {
+            log('SIP.js loaded: v' + (SIP.version || '0.15.x'));
+        }
+    </script>
+</body>
+</html>
